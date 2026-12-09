@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>답안 제출</title>
+<style>
+  :root {
+    --paper: #ffffff;
+    --sheet: #fff7f8;
+    --rule: #f1c6cd;
+    --rule-soft: #f6dde1;
+    --ink: #1e2b4a;
+    --muted: #5b6478;
+    --pen: #d7263d;
+    --ok: #2f7d4f;
+    --line: #cfd5e2;
+    --focus: #3b5ba9;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--sheet); color: var(--ink);
+    font-family: "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif;
+    font-size: 18px; line-height: 1.55; word-break: keep-all;
+  }
+  .page { max-width: 620px; margin: 0 auto; padding: 24px 16px 80px; }
+  .hidden { display: none !important; }
+  .sheet-head { border-top: 6px double var(--rule); border-bottom: 6px double var(--rule); padding: 16px 0 14px; margin-bottom: 20px; }
+  h1 { margin: 0; font-size: 26px; line-height: 1.3; letter-spacing: -0.02em; }
+  .sub { margin: 4px 0 0; color: var(--muted); font-size: 16px; }
+
+  .card { background: var(--paper); border: 1px solid var(--rule); border-radius: 12px; padding: 18px; }
+  label { display: block; font-size: 15px; color: var(--muted); margin-bottom: 4px; }
+  input {
+    font: inherit; color: inherit; width: 100%; padding: 12px; border: 1px solid var(--line);
+    border-radius: 10px; background: #fff;
+  }
+  input:focus-visible, button:focus-visible, .bubble input:focus-visible + span { outline: 3px solid var(--focus); outline-offset: 2px; }
+  .who { display: grid; grid-template-columns: 110px 1fr; gap: 12px; }
+  .note { font-size: 14px; color: var(--muted); margin: 10px 0 0; }
+
+  .sheet { background: var(--paper); border: 1px solid var(--rule); border-radius: 12px; margin-top: 18px; }
+  .q-row { display: flex; align-items: center; gap: 12px; padding: 10px 14px; }
+  .q-row + .q-row { border-top: 1px solid var(--rule-soft); }
+  .q-row .q { width: 34px; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .q-row.missing .q { color: var(--pen); }
+  .bubbles { display: flex; gap: 8px; flex-wrap: wrap; }
+  .bubble { margin: 0; cursor: pointer; }
+  .bubble input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .bubble span {
+    display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%;
+    border: 2px solid var(--rule); color: var(--pen); font-weight: 700; background: #fff;
+  }
+  .bubble input:checked + span { background: var(--ink); border-color: var(--ink); color: #fff; }
+
+  .bottom { position: sticky; bottom: 0; background: linear-gradient(to top, var(--sheet) 70%, transparent); padding: 16px 0 12px; margin-top: 8px; }
+  .progress { font-size: 15px; color: var(--muted); margin-bottom: 8px; font-variant-numeric: tabular-nums; }
+  .btn {
+    font: inherit; font-weight: 700; width: 100%; padding: 14px; border-radius: 12px; cursor: pointer;
+    border: 1px solid var(--ink); background: var(--ink); color: #fff;
+  }
+  .btn.secondary { background: var(--paper); color: var(--ink); }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .msg { min-height: 1.5em; font-size: 16px; margin: 10px 0 0; color: var(--muted); }
+  .msg.error { color: var(--pen); }
+
+  .center { text-align: center; padding: 28px 18px; }
+  .center .big { font-size: 26px; font-weight: 800; margin: 6px 0; }
+  .done-mark { width: 72px; height: 72px; margin: 0 auto 8px; }
+  .done-mark circle { fill: none; stroke: var(--pen); stroke-width: 4; }
+  .done-mark path { fill: none; stroke: var(--pen); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
+  .code-input { text-transform: uppercase; letter-spacing: 0.2em; font-size: 24px; text-align: center; font-weight: 700; }
+</style>
+</head>
+<body>
+<main class="page">
+
+  <header class="sheet-head">
+    <h1 id="title">답안 제출</h1>
+    <p class="sub" id="subtitle"></p>
+  </header>
+
+  <!-- 코드 입력 (링크에 코드가 없을 때) -->
+  <section id="v-code" class="card hidden">
+    <label for="code">선생님이 알려 준 6자리 코드</label>
+    <input id="code" class="code-input" type="text" maxlength="6" autocomplete="off" autocapitalize="characters" placeholder="예: K7P2QX">
+    <p class="msg" id="code-msg" role="status"></p>
+    <div style="margin-top:12px"><button class="btn" id="code-go" type="button">답안지 열기</button></div>
+  </section>
+
+  <!-- 불러오는 중 / 열 수 없음 -->
+  <section id="v-info" class="card center hidden">
+    <p class="big" id="info-title"></p>
+    <p id="info-text"></p>
+  </section>
+
+  <!-- 답안지 -->
+  <section id="v-form" class="hidden">
+    <div class="card">
+      <div class="who">
+        <div><label for="num">번호</label><input id="num" type="number" inputmode="numeric" min="1" max="99" placeholder="예: 7"></div>
+        <div><label for="nick">별명</label><input id="nick" type="text" maxlength="10" placeholder="예: 하늘"></div>
+      </div>
+      <p class="note">이름 대신 별명을 써요. 같은 번호로 다시 내면 앞의 답이 고쳐집니다.</p>
+    </div>
+    <div class="sheet" id="sheet"></div>
+    <div class="bottom">
+      <div class="progress" id="progress"></div>
+      <button class="btn" id="submit" type="button">제출하기</button>
+      <p class="msg" id="msg" role="status"></p>
+    </div>
+  </section>
+
+  <!-- 제출 완료 -->
+  <section id="v-done" class="card center hidden">
+    <svg class="done-mark" viewBox="0 0 72 72" aria-hidden="true"><circle cx="36" cy="36" r="31"/><path d="M22 37 L32 47 L51 26"/></svg>
+    <p class="big">제출했어요</p>
+    <p id="done-text"></p>
+    <div style="margin-top:16px; display:grid; gap:10px">
+      <button class="btn secondary" id="edit" type="button">답 고치기</button>
+      <button class="btn secondary" id="next" type="button">다른 학생이 이 기기로 제출하기</button>
+    </div>
+  </section>
+
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const CIRCLED = ['', '①', '②', '③', '④', '⑤'];
+let evalId = null;
+let info = null;        // { title, className, itemCount, choices, open }
+let answers = [];
+let confirmMissing = false;
+
+function show(id) {
+  ['v-code', 'v-info', 'v-form', 'v-done'].forEach(v => $(v).classList.toggle('hidden', v !== id));
+}
+function showInfo(title, text) {
+  $('info-title').textContent = title;
+  $('info-text').textContent = text;
+  show('v-info');
+}
+function setMsg(el, text, isError) {
+  el.textContent = text;
+  el.classList.toggle('error', Boolean(isError));
+}
+
+// 이 기기에 내 답을 잠시 기억해 둡니다 (답 고치기, 새로고침 대비)
+const memoKey = () => 'formative-omr:student:' + evalId;
+function loadMemo() {
+  try { return JSON.parse(localStorage.getItem(memoKey())) || null; } catch (e) { return null; }
+}
+function saveMemo(extra = {}) {
+  try {
+    localStorage.setItem(memoKey(), JSON.stringify({ num: $('num').value, nick: $('nick').value, answers, ...extra }));
+  } catch (e) { /* 저장 공간을 쓸 수 없으면 기억하지 않음 */ }
+}
+
+async function openSheet(id) {
+  evalId = id;
+  showInfo('답안지를 여는 중', '잠시만 기다려 주세요.');
+  let res, data;
+  try {
+    res = await fetch('api/student?e=' + encodeURIComponent(id), { cache: 'no-store' });
+    data = await res.json();
+  } catch (e) {
+    showInfo('답안지를 열 수 없어요', '아직 학생 입력 기능이 켜지지 않은 사이트입니다. 선생님께 말씀드리세요.');
+    return;
+  }
+  if (!res.ok) {
+    showInfo('답안지를 열 수 없어요', data && data.error ? data.error : '선생님께 말씀드리세요.');
+    return;
+  }
+  info = data;
+  document.title = info.title + ' 답안 제출';
+  $('title').textContent = info.title;
+  $('subtitle').textContent = [info.className, `${info.itemCount}문항`].filter(Boolean).join(', ');
+  if (!info.open) {
+    showInfo('제출이 마감되었어요', '선생님께 말씀드리세요.');
+    return;
+  }
+  const memo = loadMemo();
+  answers = Array.from({ length: info.itemCount }, (_, i) => {
+    const a = memo && Array.isArray(memo.answers) ? Number(memo.answers[i]) : 0;
+    return a >= 1 && a <= info.choices ? a : 0;
+  });
+  if (memo) { $('num').value = memo.num || ''; $('nick').value = memo.nick || ''; }
+  buildSheet();
+  if (memo && memo.submitted) showDone(); else show('v-form');
+}
+
+function buildSheet() {
+  const box = $('sheet');
+  box.innerHTML = '';
+  answers.forEach((a, i) => {
+    const row = document.createElement('div');
+    row.className = 'q-row';
+    row.setAttribute('role', 'radiogroup');
+    row.setAttribute('aria-label', `${i + 1}번`);
+    let html = `<span class="q">${i + 1}</span><div class="bubbles">`;
+    for (let c = 1; c <= info.choices; c++) {
+      html += `<label class="bubble"><input type="radio" name="q-${i}" value="${c}" ${a === c ? 'checked' : ''} aria-label="${i + 1}번 ${c}번 답"><span>${CIRCLED[c]}</span></label>`;
+    }
+    row.innerHTML = html + '</div>';
+    row.querySelectorAll('input').forEach(input => input.addEventListener('change', () => {
+      answers[i] = Number(input.value);
+      row.classList.remove('missing');
+      confirmMissing = false;
+      $('submit').textContent = '제출하기';
+      updateProgress();
+      saveMemo();
+    }));
+    box.appendChild(row);
+  });
+  updateProgress();
+}
+function updateProgress() {
+  const done = answers.filter(a => a > 0).length;
+  $('progress').textContent = `답한 문항 ${done}/${answers.length}`;
+}
+
+$('num').addEventListener('input', () => saveMemo());
+$('nick').addEventListener('input', () => saveMemo());
+
+$('submit').addEventListener('click', async () => {
+  const num = Number($('num').value);
+  const nick = $('nick').value.trim();
+  if (!Number.isInteger(num) || num < 1 || num > 99) { setMsg($('msg'), '번호를 입력하세요.', true); $('num').focus(); return; }
+  if (!nick) { setMsg($('msg'), '별명을 입력하세요.', true); $('nick').focus(); return; }
+
+  const missing = answers.map((a, i) => (a ? null : i + 1)).filter(Boolean);
+  document.querySelectorAll('.q-row').forEach((row, i) => row.classList.toggle('missing', !answers[i]));
+  if (missing.length && !confirmMissing) {
+    confirmMissing = true;
+    $('submit').textContent = '그래도 제출하기';
+    setMsg($('msg'), `답하지 않은 문항: ${missing.join(', ')}번. 이대로 내려면 한 번 더 누르세요.`, true);
+    return;
+  }
+
+  const btn = $('submit');
+  btn.disabled = true;
+  setMsg($('msg'), '제출하는 중입니다.');
+  try {
+    const res = await fetch('api/student?e=' + encodeURIComponent(evalId), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ num, nick, answers })
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error((data && data.error) || '제출하지 못했습니다. 다시 눌러 보세요.');
+    saveMemo({ submitted: true });
+    setMsg($('msg'), '');
+    showDone();
+  } catch (e) {
+    setMsg($('msg'), e.message, true);
+  } finally {
+    btn.disabled = false;
+    confirmMissing = false;
+    btn.textContent = '제출하기';
+  }
+});
+
+function showDone() {
+  $('done-text').textContent = `${$('num').value}번 ${$('nick').value}, 답안을 선생님께 보냈습니다.`;
+  show('v-done');
+}
+$('edit').addEventListener('click', () => { saveMemo({ submitted: false }); show('v-form'); });
+// 태블릿을 함께 쓰는 경우: 앞 학생의 번호, 별명, 답을 지우고 새 답안지를 엽니다.
+$('next').addEventListener('click', () => {
+  try { localStorage.removeItem(memoKey()); } catch (e) { /* 무시 */ }
+  $('num').value = '';
+  $('nick').value = '';
+  answers = answers.map(() => 0);
+  buildSheet();
+  setMsg($('msg'), '');
+  show('v-form');
+  $('num').focus();
+});
+
+// 코드 입력
+function goCode() {
+  const code = $('code').value.trim().toUpperCase();
+  if (!/^[A-HJKMNP-Z2-9]{6}$/.test(code)) { setMsg($('code-msg'), '6자리 코드를 다시 확인하세요.', true); return; }
+  history.replaceState(null, '', '?e=' + code);
+  openSheet(code);
+}
+$('code-go').addEventListener('click', goCode);
+$('code').addEventListener('keydown', e => { if (e.key === 'Enter') goCode(); });
+
+// 시작
+const fromLink = new URLSearchParams(location.search).get('e');
+if (fromLink) openSheet(fromLink.toUpperCase());
+else { show('v-code'); $('code').focus(); }
+</script>
+</body>
+</html>

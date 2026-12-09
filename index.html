@@ -1,0 +1,1072 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- 브라우저 탭에 보이는 이름 -->
+<title>형성평가 문항 정답률</title>
+<style>
+  :root {
+    --paper: #ffffff;
+    --sheet: #fff7f8;      /* OMR 답안지 바탕 */
+    --rule: #f1c6cd;       /* OMR 분홍 선 */
+    --rule-soft: #f6dde1;
+    --ink: #1e2b4a;        /* 남색 잉크 */
+    --muted: #5b6478;
+    --bar: #3b5ba9;        /* 정답률 막대 */
+    --pen: #d7263d;        /* 채점 빨간 펜 */
+    --ok: #2f7d4f;
+    --line: #cfd5e2;
+    --focus: #3b5ba9;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--sheet);
+    color: var(--ink);
+    font-family: "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif;
+    font-size: 17px;
+    line-height: 1.55;
+    word-break: keep-all;
+  }
+  .page { max-width: 1000px; margin: 0 auto; padding: 32px 20px 64px; }
+  .hidden { display: none !important; }
+
+  .sheet-head { border-top: 6px double var(--rule); border-bottom: 6px double var(--rule); padding: 20px 0 18px; margin-bottom: 20px; }
+  h1 { margin: 0 0 6px; font-size: 32px; line-height: 1.25; letter-spacing: -0.02em; }
+  .lede { margin: 0; color: var(--muted); max-width: 42em; }
+  h2 { font-size: 22px; margin: 0 0 12px; letter-spacing: -0.01em; }
+  h3 { font-size: 18px; margin: 0 0 10px; }
+
+  /* 연결 상태 표시 */
+  .mode { display: inline-flex; align-items: center; gap: 8px; margin: 14px 0 0; font-size: 15px; color: var(--muted); }
+  .mode::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: #b8bfcc; }
+  .mode.on { color: var(--ok); font-weight: 600; }
+  .mode.on::before { background: var(--ok); }
+
+  /* 탭 */
+  .tabs { display: flex; gap: 4px; border-bottom: 2px solid var(--rule); margin-bottom: 22px; }
+  .tab {
+    font: inherit; font-weight: 600; padding: 10px 16px; border: none; background: none; color: var(--muted);
+    border-bottom: 3px solid transparent; margin-bottom: -2px; cursor: pointer;
+  }
+  .tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); }
+  .tab .lock { font-size: 13px; font-weight: 400; margin-left: 6px; color: var(--muted); }
+
+  .panel-card { background: var(--paper); border: 1px solid var(--rule); border-radius: 10px; padding: 18px; }
+
+  label { display: block; font-size: 14px; color: var(--muted); margin-bottom: 4px; }
+  input, select {
+    font: inherit; color: inherit; width: 100%; padding: 9px 10px;
+    border: 1px solid var(--line); border-radius: 8px; background: #fff;
+  }
+  input[type="number"] { font-variant-numeric: tabular-nums; }
+  input:focus-visible, button:focus-visible, select:focus-visible, .bubble input:focus-visible + span { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+  .grid-form { display: grid; gap: 14px; grid-template-columns: 2fr 1.4fr 1fr 1fr 1fr; }
+
+  .btn {
+    font: inherit; font-weight: 600; padding: 10px 16px; border-radius: 8px; cursor: pointer;
+    border: 1px solid var(--ink); background: var(--paper); color: var(--ink);
+  }
+  .btn.primary { background: var(--ink); color: #fff; }
+  .btn.danger { border-color: var(--pen); color: var(--pen); }
+  .btn.small { padding: 6px 12px; font-size: 15px; }
+  .btn:hover { filter: brightness(0.95); }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0 8px; }
+  .status { min-height: 1.6em; color: var(--muted); font-size: 15px; margin: 0 0 20px; }
+  .status.error { color: var(--pen); }
+
+  /* 요약 */
+  .summary { margin: 22px 0 12px; display: flex; flex-wrap: wrap; gap: 8px 32px; align-items: baseline; }
+  .summary .avg { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .summary .reteach { font-size: 18px; }
+  .summary .reteach strong { color: var(--pen); }
+  .summary .sub { color: var(--muted); font-size: 15px; }
+
+  /* 문항 줄 (공통) */
+  .items { background: var(--paper); border: 1px solid var(--rule); border-radius: 10px; }
+  .row-head { font-size: 14px; color: var(--muted); border-bottom: 1px solid var(--rule); }
+  .row, .row-head { display: grid; gap: 14px; align-items: center; padding: 10px 16px; }
+  .row + .row { border-top: 1px solid var(--rule-soft); }
+  .m-cols { grid-template-columns: 64px 168px 1fr 64px 1.1fr; }
+  .s-cols { grid-template-columns: 64px 1fr 64px 1.3fr; }
+
+  .num { position: relative; width: 48px; height: 40px; display: grid; place-items: center; font-weight: 700; font-size: 18px; font-variant-numeric: tabular-nums; }
+  .num svg { position: absolute; inset: -4px -6px; width: calc(100% + 12px); height: calc(100% + 8px); overflow: visible; opacity: 0; }
+  .num svg path { fill: none; stroke: var(--pen); stroke-width: 2.6; stroke-linecap: round; stroke-dasharray: 150; stroke-dashoffset: 150; }
+  .row.low .num { color: var(--pen); }
+  .row.low .num svg { opacity: 1; }
+  .row.low .num svg path { animation: circle 0.45s ease-out forwards; }
+  @keyframes circle { to { stroke-dashoffset: 0; } }
+
+  .bar { position: relative; height: 14px; background: #eef1f7; border-radius: 7px; }
+  .bar .fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--bar); border-radius: 7px; transition: width 0.25s ease; }
+  .row.low .bar .fill { background: var(--pen); }
+  .bar .line { position: absolute; top: -5px; bottom: -5px; width: 2px; background: var(--ink); opacity: 0.35; }
+  .rate { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .row.low .rate { color: var(--pen); }
+  .warn { grid-column: 2 / -1; color: var(--pen); font-size: 14px; margin-top: -4px; }
+
+  .stepper { display: grid; grid-template-columns: 40px 1fr 40px; gap: 6px; }
+  .stepper button { font: inherit; font-size: 20px; line-height: 1; border: 1px solid var(--line); border-radius: 8px; background: #f4f6fb; color: var(--ink); cursor: pointer; min-height: 42px; }
+  .stepper input { text-align: center; padding: 9px 4px; }
+
+  /* 선택지 분포 */
+  .dist { display: flex; flex-wrap: wrap; gap: 6px; }
+  .opt { display: inline-flex; align-items: baseline; gap: 4px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; font-size: 15px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .opt b { color: var(--ink); }
+  .opt.correct { border-color: var(--ink); color: var(--ink); background: #eef1f7; }
+  .opt.trap { border-color: var(--pen); color: var(--pen); }
+  .opt.trap b { color: var(--pen); }
+
+  /* OMR 정답 고르기 */
+  .omr { background: var(--paper); border: 1px solid var(--rule); border-radius: 10px; margin-top: 16px; }
+  .omr-row { display: flex; align-items: center; gap: 14px; padding: 8px 16px; }
+  .omr-row + .omr-row { border-top: 1px solid var(--rule-soft); }
+  .omr-row .q { width: 36px; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
+  .bubbles { display: flex; gap: 8px; flex-wrap: wrap; }
+  .bubble { margin: 0; cursor: pointer; }
+  .bubble input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .bubble span {
+    display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%;
+    border: 2px solid var(--rule); color: var(--pen); font-weight: 700; font-size: 16px; background: #fff;
+  }
+  .bubble input:checked + span { background: var(--ink); border-color: var(--ink); color: #fff; }
+
+  /* 잠금 안내 */
+  .locked { border: 2px dashed var(--rule); border-radius: 10px; padding: 22px; background: var(--paper); }
+  .locked h2 { margin-bottom: 6px; }
+  .locked ol { margin: 12px 0 0; padding-left: 22px; }
+  .locked li { margin: 6px 0; }
+  .locked .preview { margin-top: 16px; color: var(--muted); font-size: 15px; }
+
+  /* 내 평가 목록 */
+  .list { list-style: none; margin: 0; padding: 0; }
+  .list li { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; padding: 12px 0; border-bottom: 1px solid #f0d5da; }
+  .list .info strong { font-size: 17px; }
+  .list .info span { color: var(--muted); font-size: 15px; margin-left: 10px; }
+  .list .btns { display: flex; gap: 8px; }
+  .empty { color: var(--muted); margin: 0; }
+  .file-box { margin-top: 20px; background: var(--paper); border: 1px solid var(--rule); border-radius: 10px; padding: 16px; }
+  .file-box .sub { margin: 0; color: var(--muted); font-size: 15px; }
+  .file-box .status { margin: 8px 0 0; }
+
+  /* 결과 화면 */
+  .result-top { display: grid; grid-template-columns: 240px 1fr; gap: 20px; align-items: start; }
+  .qr-card { background: var(--paper); border: 1px solid var(--rule); border-radius: 10px; padding: 14px; text-align: center; }
+  .qr-card .qr svg { width: 100%; height: auto; display: block; }
+  .code { font-size: 28px; font-weight: 800; letter-spacing: 0.12em; font-variant-numeric: tabular-nums; margin: 8px 0 2px; }
+  .qr-card .link { font-size: 13px; color: var(--muted); word-break: break-all; }
+  .qr-card .btns { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; margin-top: 10px; }
+  .badge { display: inline-block; font-size: 14px; font-weight: 600; padding: 2px 10px; border-radius: 999px; margin-left: 8px; vertical-align: middle; }
+  .badge.open { background: #e5f3ea; color: var(--ok); }
+  .badge.closed { background: #eceff4; color: var(--muted); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 0; padding: 0; list-style: none; }
+  .chips li { font-size: 14px; padding: 3px 10px; border-radius: 999px; background: #eef1f7; }
+  .chips.missing li { background: #fde8eb; color: var(--pen); }
+  .tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin-top: 12px; }
+  .tools .th { width: 120px; }
+
+  /* QR 크게 보기 */
+  .overlay { position: fixed; inset: 0; background: #fff; z-index: 10; display: grid; place-items: center; text-align: center; padding: 24px; }
+  .overlay .big svg { width: min(68vmin, 640px); height: auto; }
+  .overlay .code { font-size: clamp(36px, 7vmin, 72px); }
+  .overlay p { margin: 4px 0; font-size: 20px; color: var(--muted); }
+  .overlay .close { position: absolute; top: 16px; right: 16px; }
+
+  @media (max-width: 760px) {
+    .grid-form { grid-template-columns: 1fr 1fr; }
+    .grid-form .wide { grid-column: 1 / -1; }
+    .row-head { display: none; }
+    .row { grid-template-columns: 52px 1fr 60px; row-gap: 10px; }
+    .m-cols { grid-template-areas: "num step rate" "num bar bar" "num note note"; }
+    .m-cols .stepper { grid-area: step; max-width: 180px; }
+    .m-cols .note { grid-area: note; }
+    .s-cols { grid-template-areas: "num bar rate" "num dist dist"; }
+    .s-cols .dist { grid-area: dist; }
+    .row .num { grid-area: num; align-self: start; }
+    .row .rate { grid-area: rate; }
+    .row .bar { grid-area: bar; }
+    .result-top { grid-template-columns: 1fr; }
+    .qr-card { max-width: 280px; }
+    .bubble span { width: 36px; height: 36px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .row.low .num svg path { animation: none; stroke-dashoffset: 0; }
+    .bar .fill { transition: none; }
+  }
+  @media print {
+    body { background: #fff; }
+    .tabs, .actions, .status, .tools, .qr-card .btns, .stepper button, .mode, #m-saved, .back { display: none !important; }
+    .stepper { grid-template-columns: 1fr; }
+    input { border: none; padding: 0; }
+    .row.low .num svg path { animation: none; stroke-dashoffset: 0; }
+  }
+</style>
+</head>
+<body>
+<main class="page">
+
+  <!-- 제목과 안내 문장은 여기서 바꾸면 됩니다 -->
+  <header class="sheet-head">
+    <h1>형성평가 문항 정답률-vercel 배포</h1>
+    <p class="lede">문항별 정답률을 계산하고, 기준보다 낮은 문항에 빨간 동그라미를 칩니다. 다시 가르칠 문항을 한눈에 찾을 수 있습니다.</p>
+    <p class="mode" id="mode">연결 상태를 확인하는 중</p>
+  </header>
+
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" id="tab-student" aria-controls="panel-student" aria-selected="false" type="button">학생이 QR로 입력<span class="lock" id="tab-lock">잠김</span></button>
+    <button class="tab" role="tab" id="tab-manual" aria-controls="panel-manual" aria-selected="true" type="button">교사가 직접 입력</button>
+  </div>
+
+  <!-- ================= 학생이 QR로 입력 ================= -->
+  <section id="panel-student" role="tabpanel" aria-labelledby="tab-student" class="hidden">
+
+    <!-- 잠금 안내 (DB가 없을 때) -->
+    <div class="locked hidden" id="s-locked">
+      <h2>DB를 연결하면 열리는 기능입니다</h2>
+      <p id="s-locked-why"></p>
+      <ol id="s-locked-steps"></ol>
+      <p class="preview">열리면: 평가마다 QR 코드가 만들어지고, 학생이 휴대폰이나 태블릿으로 들어와 번호와 별명을 쓰고 답을 냅니다. 제출하는 대로 문항별 정답률과 학생들이 많이 고른 오답이 실시간으로 나타납니다.</p>
+    </div>
+
+    <!-- 내 평가 목록 -->
+    <div id="s-list-view" class="hidden">
+      <div class="actions" style="margin-top:0">
+        <button class="btn primary" id="s-new" type="button">새 평가 만들기</button>
+      </div>
+      <h2>내가 만든 평가</h2>
+      <div id="s-list"></div>
+      <p class="status" id="s-list-status" role="status"></p>
+    </div>
+
+    <!-- 평가 만들기 -->
+    <div id="s-create-view" class="hidden">
+      <button class="btn small back" id="s-create-back" type="button">목록으로</button>
+      <h2 style="margin-top:14px">새 평가 만들기</h2>
+      <div class="panel-card">
+        <div class="grid-form">
+          <div class="wide"><label for="c-title">평가 이름</label><input id="c-title" type="text" maxlength="40" placeholder="예: 3단원 분수의 덧셈"></div>
+          <div class="wide"><label for="c-class">반</label><input id="c-class" type="text" maxlength="20" placeholder="예: 4학년 2반"></div>
+          <div><label for="c-students">학생 수 (선택)</label><input id="c-students" type="number" inputmode="numeric" min="1" max="60" placeholder="예: 24"></div>
+          <div><label for="c-items">문항 수</label><input id="c-items" type="number" inputmode="numeric" min="1" max="50" value="10"></div>
+          <div><label for="c-choices">선택지</label>
+            <select id="c-choices"><option value="5">①~⑤</option><option value="4">①~④</option></select>
+          </div>
+        </div>
+      </div>
+      <h3 style="margin-top:20px">문항별 정답 고르기</h3>
+      <div class="omr" id="c-omr"></div>
+      <div class="actions">
+        <button class="btn primary" id="c-submit" type="button">학생 링크 만들기</button>
+      </div>
+      <p class="status" id="c-status" role="status"></p>
+    </div>
+
+    <!-- 결과 보기 -->
+    <div id="s-result-view" class="hidden">
+      <button class="btn small back" id="r-back" type="button">목록으로</button>
+      <h2 style="margin-top:14px"><span id="r-title"></span><span class="badge" id="r-badge"></span></h2>
+      <div class="result-top">
+        <div class="qr-card">
+          <div class="qr" id="r-qr"></div>
+          <div class="code" id="r-code"></div>
+          <div class="link" id="r-link"></div>
+          <div class="btns">
+            <button class="btn small" id="r-big" type="button">크게 보기</button>
+            <button class="btn small" id="r-copy" type="button">링크 복사</button>
+          </div>
+        </div>
+        <div>
+          <div class="summary" id="r-summary" aria-live="polite" style="margin-top:0"></div>
+          <div id="r-subs"></div>
+          <div class="tools">
+            <div class="th"><label for="r-threshold">기준 정답률(%)</label><input id="r-threshold" type="number" inputmode="numeric" min="0" max="100"></div>
+            <button class="btn small" id="r-toggle" type="button"></button>
+            <button class="btn small" id="r-teacher-link" type="button">교사용 링크 복사</button>
+            <button class="btn small danger" id="r-delete" type="button">평가 삭제</button>
+          </div>
+          <p class="status" id="r-status" role="status"></p>
+        </div>
+      </div>
+      <div class="items" style="margin-top:8px">
+        <div class="row-head s-cols" aria-hidden="true"><span>문항</span><span>정답률</span><span></span><span>학생들이 고른 답 (진한 테두리가 정답)</span></div>
+        <div id="r-rows"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 교사가 직접 입력 ================= -->
+  <section id="panel-manual" role="tabpanel" aria-labelledby="tab-manual">
+    <div class="panel-card">
+      <div class="grid-form">
+        <div class="wide"><label for="m-title">평가 이름</label><input id="m-title" type="text" placeholder="예: 3단원 분수의 덧셈"></div>
+        <div class="wide"><label for="m-class">반</label><input id="m-class" type="text" placeholder="예: 4학년 2반"></div>
+        <div><label for="m-students">응시 인원</label><input id="m-students" type="number" inputmode="numeric" min="1" max="99" placeholder="예: 24"></div>
+        <div><label for="m-items">문항 수</label><input id="m-items" type="number" inputmode="numeric" min="1" max="50"></div>
+        <div><label for="m-threshold">기준 정답률(%)</label><input id="m-threshold" type="number" inputmode="numeric" min="0" max="100"></div>
+      </div>
+    </div>
+
+    <div class="summary" id="m-summary" aria-live="polite"></div>
+
+    <div class="items">
+      <div class="row-head m-cols" aria-hidden="true"><span>문항</span><span>맞힌 학생 수</span><span>정답률</span><span></span><span>문항 내용 (선택)</span></div>
+      <div id="m-rows"></div>
+    </div>
+
+    <div class="actions">
+      <button class="btn primary" id="m-save" type="button">이 평가 저장</button>
+      <button class="btn" id="m-new" type="button">새 평가 시작</button>
+      <button class="btn" id="m-print" type="button">인쇄하기</button>
+    </div>
+    <p class="status" id="m-status" role="status"></p>
+
+    <section id="m-saved" style="border-top:6px double var(--rule); padding-top:20px">
+      <h2>이 기기에 저장한 평가</h2>
+      <div id="m-saved-list"></div>
+      <div class="file-box">
+        <h3>파일로 옮기기</h3>
+        <p class="sub">저장한 평가를 파일 하나로 내려받아 백업하거나, 다른 기기에서 불러와 이어서 쓸 수 있습니다. 같은 평가는 더 최근에 저장한 쪽으로 합쳐집니다.</p>
+        <div class="actions" style="margin:10px 0 0">
+          <button class="btn" id="m-export" type="button">파일로 내보내기</button>
+          <button class="btn" id="m-import" type="button">파일에서 불러오기</button>
+          <input type="file" id="m-import-file" accept=".json,application/json" class="hidden">
+        </div>
+        <p class="status" id="m-file-status" role="status"></p>
+      </div>
+    </section>
+  </section>
+
+</main>
+
+<!-- QR 크게 보기 -->
+<div class="overlay hidden" id="overlay" role="dialog" aria-modal="true" aria-labelledby="ov-title">
+  <button class="btn close" id="ov-close" type="button">닫기</button>
+  <div>
+    <p id="ov-title"></p>
+    <div class="big" id="ov-qr"></div>
+    <div class="code" id="ov-code"></div>
+    <p id="ov-addr"></p>
+  </div>
+</div>
+
+<script src="qrcode.js"></script>
+<script>
+// ===================== 공통 =====================
+const $ = id => document.getElementById(id);
+const CIRCLED = ['', '①', '②', '③', '④', '⑤'];
+const PEN = '<svg viewBox="0 0 60 48" aria-hidden="true"><path d="M44 8 C34 2 10 4 6 20 C2 36 22 46 38 42 C54 38 58 20 48 11 C42 6 30 5 22 8"/></svg>';
+const DEFAULT_THRESHOLD = 60;
+
+function readJSON(key, fallback) {
+  try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : fallback; }
+  catch (e) { return fallback; }
+}
+function writeJSON(key, value) {
+  try { localStorage.setItem(key, JSON.stringify(value)); return true; }
+  catch (e) { return false; }
+}
+function setStatus(el, text, isError) {
+  el.textContent = text;
+  el.classList.toggle('error', Boolean(isError));
+}
+function show(el, visible) { el.classList.toggle('hidden', !visible); }
+function clampThreshold(v) {
+  const t = Number(v);
+  return Number.isFinite(t) ? Math.min(100, Math.max(0, t)) : DEFAULT_THRESHOLD;
+}
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; }
+  catch (e) {
+    const ta = document.createElement('textarea');
+    ta.value = text; document.body.appendChild(ta); ta.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (err) { ok = false; }
+    ta.remove();
+    return ok;
+  }
+}
+
+// ===================== 탭 =====================
+function selectTab(name) {
+  const student = name === 'student';
+  $('tab-student').setAttribute('aria-selected', String(student));
+  $('tab-manual').setAttribute('aria-selected', String(!student));
+  show($('panel-student'), student);
+  show($('panel-manual'), !student);
+  if (student && serverMode === 'db') startPolling(); else stopPolling();
+}
+$('tab-student').addEventListener('click', () => selectTab('student'));
+$('tab-manual').addEventListener('click', () => selectTab('manual'));
+
+// ===================== 연결 상태 확인 =====================
+// static: 서버가 없는 곳 (GitHub Pages, Vercel Drop, 내 컴퓨터에서 열기)
+// nodb:   Vercel 서버는 있지만 DB가 연결되지 않음
+// db:     Vercel + Upstash 연결됨 → 학생 입력 기능이 열림
+let serverMode = 'static';
+
+async function detectMode() {
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 5000);
+    const res = await fetch('api/status', { cache: 'no-store', signal: ctrl.signal });
+    clearTimeout(timer);
+    if (!res.ok) return 'static';
+    const data = await res.json();
+    return data && data.db === true ? 'db' : 'nodb';
+  } catch (e) {
+    return 'static';
+  }
+}
+
+function applyMode() {
+  const mode = $('mode');
+  if (serverMode === 'db') {
+    mode.textContent = 'DB 연결됨: 학생이 QR로 들어와 답을 낼 수 있습니다';
+    mode.classList.add('on');
+    show($('tab-lock'), false);
+  } else {
+    mode.textContent = serverMode === 'nodb'
+      ? '서버 준비됨: Upstash를 연결하면 학생 입력 기능이 열립니다'
+      : '이 기기에만 저장 중: 학생 입력 기능은 잠겨 있습니다';
+    mode.classList.remove('on');
+    show($('tab-lock'), true);
+  }
+
+  if (serverMode !== 'db') {
+    const steps = $('s-locked-steps');
+    if (serverMode === 'static') {
+      $('s-locked-why').textContent = '지금은 서버가 없는 곳(GitHub Pages, Vercel Drop 등)에서 열려 있습니다. 학생 답을 모으려면 서버와 DB가 필요합니다.';
+      steps.innerHTML = '<li>GitHub 저장소를 Vercel에 연결해 배포합니다.</li><li>Vercel 프로젝트의 Storage 탭에서 Upstash(Redis)를 만들어 연결합니다.</li><li>Deployments 탭에서 Redeploy를 누릅니다.</li>';
+    } else {
+      $('s-locked-why').textContent = '서버는 준비되었습니다. DB만 연결하면 됩니다.';
+      steps.innerHTML = '<li>Vercel 프로젝트의 Storage 탭에서 Upstash(Redis)를 만들어 연결합니다.</li><li>Deployments 탭에서 Redeploy를 누릅니다.</li><li>이 페이지를 새로고침합니다.</li>';
+    }
+  }
+  show($('s-locked'), serverMode !== 'db');
+}
+
+// ===================== 학생이 QR로 입력 =====================
+// 내가 만든 평가 목록은 이 기기에 저장합니다. (평가 코드 + 교사용 열쇠)
+const KEY_TEACHER = 'formative-omr:teacher-evals';
+const KEY_THRESHOLD = 'formative-omr:threshold';
+let myEvals = readJSON(KEY_TEACHER, []);
+let current = null;      // 결과를 보고 있는 평가 { id, token, ... }
+let currentData = null;  // 서버에서 받은 결과
+let pollTimer = null;
+
+function saveMyEvals() { writeJSON(KEY_TEACHER, myEvals); }
+function studentLink(id) { return new URL('s.html?e=' + id, location.href).href; }
+function teacherLink(id, token) {
+  const u = new URL(location.href);
+  u.search = '?e=' + id;
+  u.hash = 't=' + token;
+  return u.href;
+}
+function qrSvg(text) {
+  const qr = qrcode(0, 'M');
+  qr.addData(text);
+  qr.make();
+  return qr.createSvgTag({ cellSize: 4, margin: 4, scalable: true, alt: '학생용 링크 QR 코드' });
+}
+
+async function api(path, options = {}) {
+  const res = await fetch(path, { cache: 'no-store', ...options });
+  let data = null;
+  try { data = await res.json(); } catch (e) { data = null; }
+  if (!res.ok) throw new Error((data && data.error) || `요청이 실패했습니다 (${res.status}).`);
+  return data;
+}
+function teacherHeaders(token) {
+  return { 'content-type': 'application/json', 'x-teacher-token': token };
+}
+
+function showStudentView(name) {
+  show($('s-list-view'), name === 'list');
+  show($('s-create-view'), name === 'create');
+  show($('s-result-view'), name === 'result');
+  if (name === 'result') startPolling(); else stopPolling();
+}
+
+// ---- 목록 ----
+function renderMyEvals() {
+  const box = $('s-list');
+  if (!myEvals.length) {
+    box.innerHTML = '<p class="empty">아직 만든 평가가 없습니다. [새 평가 만들기]를 누르세요.</p>';
+    return;
+  }
+  const ul = document.createElement('ul');
+  ul.className = 'list';
+  myEvals.forEach(ev => {
+    const li = document.createElement('li');
+    const info = document.createElement('div');
+    info.className = 'info';
+    const strong = document.createElement('strong');
+    strong.textContent = ev.title;
+    const meta = document.createElement('span');
+    const date = ev.createdAt ? new Date(ev.createdAt).toLocaleDateString('ko-KR') : '';
+    meta.textContent = [ev.className, date, '코드 ' + ev.id].filter(Boolean).join(', ');
+    info.append(strong, meta);
+    const btns = document.createElement('div');
+    btns.className = 'btns';
+    const open = document.createElement('button');
+    open.className = 'btn small';
+    open.type = 'button';
+    open.textContent = '결과 보기';
+    open.addEventListener('click', () => openResult(ev));
+    btns.append(open);
+    li.append(info, btns);
+    ul.appendChild(li);
+  });
+  box.innerHTML = '';
+  box.appendChild(ul);
+}
+
+// ---- 만들기 ----
+let answerKey = [];
+function buildOmr() {
+  const count = Math.min(50, Math.max(1, Math.floor(Number($('c-items').value)) || 1));
+  const choices = Number($('c-choices').value);
+  answerKey = Array.from({ length: count }, (_, i) => {
+    const a = answerKey[i];
+    return a && a <= choices ? a : 0;
+  });
+  const box = $('c-omr');
+  box.innerHTML = '';
+  answerKey.forEach((a, i) => {
+    const row = document.createElement('div');
+    row.className = 'omr-row';
+    row.setAttribute('role', 'radiogroup');
+    row.setAttribute('aria-label', `${i + 1}번 정답`);
+    let html = `<span class="q">${i + 1}</span><div class="bubbles">`;
+    for (let c = 1; c <= choices; c++) {
+      html += `<label class="bubble"><input type="radio" name="key-${i}" value="${c}" ${a === c ? 'checked' : ''} aria-label="${i + 1}번 정답 ${c}번"><span>${CIRCLED[c]}</span></label>`;
+    }
+    row.innerHTML = html + '</div>';
+    row.querySelectorAll('input').forEach(input => {
+      input.addEventListener('change', () => { answerKey[i] = Number(input.value); });
+    });
+    box.appendChild(row);
+  });
+}
+$('c-items').addEventListener('change', buildOmr);
+$('c-choices').addEventListener('change', buildOmr);
+
+$('s-new').addEventListener('click', () => {
+  $('c-title').value = '';
+  $('c-students').value = '';
+  answerKey = [];
+  buildOmr();
+  setStatus($('c-status'), '');
+  showStudentView('create');
+  $('c-title').focus();
+});
+$('s-create-back').addEventListener('click', () => { renderMyEvals(); showStudentView('list'); });
+
+$('c-submit').addEventListener('click', async () => {
+  const title = $('c-title').value.trim();
+  if (!title) { setStatus($('c-status'), '평가 이름을 입력하세요.', true); $('c-title').focus(); return; }
+  const missing = answerKey.map((a, i) => (a ? null : i + 1)).filter(Boolean);
+  if (missing.length) { setStatus($('c-status'), `정답을 고르지 않은 문항: ${missing.join(', ')}번`, true); return; }
+  const btn = $('c-submit');
+  btn.disabled = true;
+  setStatus($('c-status'), '평가를 만드는 중입니다.');
+  try {
+    const body = {
+      title,
+      className: $('c-class').value.trim(),
+      students: $('c-students').value,
+      itemCount: answerKey.length,
+      choices: Number($('c-choices').value),
+      answerKey
+    };
+    const data = await api('api/evals', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const ev = { id: data.id, token: data.token, title, className: body.className, createdAt: new Date().toISOString() };
+    myEvals.unshift(ev);
+    saveMyEvals();
+    openResult(ev);
+  } catch (e) {
+    setStatus($('c-status'), e.message, true);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+// ---- 결과 ----
+function openResult(ev) {
+  current = ev;
+  currentData = null;
+  $('r-title').textContent = ev.title;
+  $('r-badge').textContent = '';
+  $('r-qr').innerHTML = qrSvg(studentLink(ev.id));
+  $('r-code').textContent = ev.id;
+  $('r-link').textContent = studentLink(ev.id);
+  $('r-threshold').value = readJSON(KEY_THRESHOLD, DEFAULT_THRESHOLD);
+  $('r-summary').innerHTML = '<span class="sub">결과를 불러오는 중입니다.</span>';
+  $('r-subs').innerHTML = '';
+  $('r-rows').innerHTML = '';
+  setStatus($('r-status'), '');
+  showStudentView('result');
+  refreshResult();
+}
+
+async function refreshResult() {
+  if (!current) return;
+  try {
+    const data = await api('api/evals?id=' + current.id, { headers: teacherHeaders(current.token) });
+    currentData = data;
+    // 교사용 링크로 가져온 평가는 이름을 서버 정보로 채웁니다.
+    const saved = myEvals.find(x => x.id === current.id);
+    if (saved && (saved.title !== data.eval.title || !saved.createdAt)) {
+      Object.assign(saved, { title: data.eval.title, className: data.eval.className, createdAt: data.eval.createdAt });
+      current.title = data.eval.title;
+      saveMyEvals();
+    }
+    renderResult();
+  } catch (e) {
+    setStatus($('r-status'), e.message, true);
+  }
+}
+
+function startPolling() {
+  stopPolling();
+  if (serverMode !== 'db' || !current || $('s-result-view').classList.contains('hidden')) return;
+  pollTimer = setInterval(() => { if (!document.hidden) refreshResult(); }, 5000);
+}
+function stopPolling() { if (pollTimer) clearInterval(pollTimer); pollTimer = null; }
+
+function computeStats(ev, subs) {
+  const n = subs.length;
+  const items = ev.answerKey.map((key, i) => {
+    const counts = Array(ev.choices + 1).fill(0);   // counts[0] = 답하지 않음
+    subs.forEach(s => { const a = s.answers[i] || 0; if (a >= 0 && a <= ev.choices) counts[a]++; });
+    const correct = counts[key];
+    return { key, counts, rate: n ? Math.round((correct / n) * 100) : null };
+  });
+  const scores = subs.map(s => ev.answerKey.reduce((sum, key, i) => sum + (s.answers[i] === key ? 1 : 0), 0));
+  const valid = items.filter(it => it.rate !== null);
+  const avg = valid.length ? Math.round(valid.reduce((a, it) => a + it.rate, 0) / valid.length) : null;
+  return { n, items, scores, avg };
+}
+
+function renderResult() {
+  if (!currentData) return;
+  const ev = currentData.eval;
+  const subs = currentData.submissions;
+  const t = clampThreshold($('r-threshold').value);
+  const st = computeStats(ev, subs);
+
+  $('r-title').textContent = ev.title + (ev.className ? ` (${ev.className})` : '');
+  const badge = $('r-badge');
+  badge.textContent = ev.open ? '제출 받는 중' : '마감됨';
+  badge.className = 'badge ' + (ev.open ? 'open' : 'closed');
+  $('r-toggle').textContent = ev.open ? '제출 마감하기' : '다시 제출 받기';
+
+  // 요약
+  const low = st.items.map((it, i) => (it.rate !== null && it.rate < t ? i + 1 : null)).filter(Boolean);
+  const total = ev.students ? `/${ev.students}명` : '명';
+  if (!st.n) {
+    $('r-summary').innerHTML = `<span class="avg">제출 0${total}</span><span class="sub">학생들이 QR을 찍고 답을 내면 여기에 바로 나타납니다.</span>`;
+  } else {
+    $('r-summary').innerHTML = `
+      <span class="avg">제출 ${st.n}${total}</span>
+      <span class="avg">평균 정답률 ${st.avg}%</span>
+      <span class="reteach">다시 가르칠 문항: ${low.length ? '<strong>' + low.map(x => x + '번').join(', ') + '</strong>' : '없음'}</span>`;
+  }
+
+  // 제출한 학생 / 아직 안 낸 번호
+  const subsBox = $('r-subs');
+  subsBox.innerHTML = '';
+  if (st.n) {
+    const h = document.createElement('div');
+    h.className = 'sub';
+    h.style.cssText = 'font-size:14px;color:var(--muted);margin-top:4px';
+    h.textContent = '제출한 학생 (맞힌 문항 수)';
+    const ul = document.createElement('ul');
+    ul.className = 'chips';
+    subs.forEach((s, i) => {
+      const li = document.createElement('li');
+      li.textContent = `${s.num}번 ${s.nick} (${st.scores[i]}/${ev.itemCount})`;
+      ul.appendChild(li);
+    });
+    subsBox.append(h, ul);
+  }
+  if (ev.students) {
+    const done = new Set(subs.map(s => s.num));
+    const missing = [];
+    for (let k = 1; k <= ev.students; k++) if (!done.has(k)) missing.push(k);
+    if (missing.length && st.n) {
+      const h = document.createElement('div');
+      h.style.cssText = 'font-size:14px;color:var(--muted);margin-top:10px';
+      h.textContent = '아직 안 낸 번호';
+      const ul = document.createElement('ul');
+      ul.className = 'chips missing';
+      missing.forEach(k => { const li = document.createElement('li'); li.textContent = k + '번'; ul.appendChild(li); });
+      subsBox.append(h, ul);
+    }
+  }
+
+  // 문항별
+  const box = $('r-rows');
+  box.innerHTML = '';
+  st.items.forEach((it, i) => {
+    const row = document.createElement('div');
+    row.className = 's-cols row' + (it.rate !== null && it.rate < t ? ' low' : '');
+    // 가장 많이 고른 오답
+    let trap = 0, trapCount = 0;
+    for (let c = 1; c <= ev.choices; c++) {
+      if (c !== it.key && it.counts[c] > trapCount) { trap = c; trapCount = it.counts[c]; }
+    }
+    let dist = '';
+    for (let c = 1; c <= ev.choices; c++) {
+      const cls = c === it.key ? 'correct' : (c === trap && it.rate !== null && it.rate < t ? 'trap' : '');
+      dist += `<span class="opt ${cls}">${CIRCLED[c]}<b>${it.counts[c]}</b></span>`;
+    }
+    if (it.counts[0]) dist += `<span class="opt">빈칸<b>${it.counts[0]}</b></span>`;
+    row.innerHTML = `
+      <div class="num">${PEN}<span>${i + 1}</span></div>
+      <div class="bar" aria-hidden="true"><div class="fill" style="width:${it.rate || 0}%"></div><div class="line" style="left:${t}%"></div></div>
+      <div class="rate">${it.rate === null ? '–' : it.rate + '%'}</div>
+      <div class="dist" aria-label="${i + 1}번 정답 ${it.key}번, 선택한 학생 수">${dist}</div>`;
+    box.appendChild(row);
+  });
+}
+
+$('r-threshold').addEventListener('input', () => {
+  writeJSON(KEY_THRESHOLD, clampThreshold($('r-threshold').value));
+  renderResult();
+});
+$('r-back').addEventListener('click', () => { current = null; renderMyEvals(); showStudentView('list'); });
+$('r-copy').addEventListener('click', async () => {
+  const ok = await copyText(studentLink(current.id));
+  setStatus($('r-status'), ok ? '학생용 링크를 복사했습니다. 학급 채팅방에 붙여 넣으세요.' : '복사하지 못했습니다. 링크를 직접 선택해 복사하세요.', !ok);
+});
+$('r-teacher-link').addEventListener('click', async () => {
+  const ok = await copyText(teacherLink(current.id, current.token));
+  setStatus($('r-status'), ok ? '교사용 링크를 복사했습니다. 다른 기기에서 이 링크를 열면 결과를 볼 수 있습니다. 학생에게는 보내지 마세요.' : '복사하지 못했습니다.', !ok);
+});
+$('r-toggle').addEventListener('click', async () => {
+  if (!currentData) return;
+  try {
+    const data = await api('api/evals?id=' + current.id, {
+      method: 'PATCH', headers: teacherHeaders(current.token),
+      body: JSON.stringify({ open: !currentData.eval.open })
+    });
+    currentData.eval = data.eval;
+    renderResult();
+    setStatus($('r-status'), data.eval.open ? '다시 제출을 받습니다.' : '제출을 마감했습니다.');
+  } catch (e) { setStatus($('r-status'), e.message, true); }
+});
+$('r-delete').addEventListener('click', async () => {
+  if (!confirm(`'${current.title}' 평가와 학생 제출 기록을 모두 삭제할까요? 되돌릴 수 없습니다.`)) return;
+  try {
+    await api('api/evals?id=' + current.id, { method: 'DELETE', headers: teacherHeaders(current.token) });
+  } catch (e) {
+    if (!/찾을 수 없습니다/.test(e.message)) { setStatus($('r-status'), e.message, true); return; }
+  }
+  myEvals = myEvals.filter(x => x.id !== current.id);
+  saveMyEvals();
+  current = null;
+  renderMyEvals();
+  showStudentView('list');
+  setStatus($('s-list-status'), '평가를 삭제했습니다.');
+});
+
+// ---- QR 크게 보기 ----
+function openOverlay() {
+  $('ov-title').textContent = current.title;
+  $('ov-qr').innerHTML = qrSvg(studentLink(current.id));
+  $('ov-code').textContent = current.id;
+  $('ov-addr').textContent = 'QR을 찍거나 ' + new URL('s.html', location.href).href + ' 에 들어가 코드를 입력하세요';
+  show($('overlay'), true);
+  $('ov-close').focus();
+}
+function closeOverlay() { show($('overlay'), false); $('r-big').focus(); }
+$('r-big').addEventListener('click', openOverlay);
+$('ov-close').addEventListener('click', closeOverlay);
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('overlay').classList.contains('hidden')) closeOverlay(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && current && pollTimer) refreshResult(); });
+
+// 교사용 링크로 들어온 경우: ?e=코드#t=열쇠 → 이 기기 목록에 추가
+function importTeacherLink() {
+  const params = new URLSearchParams(location.search);
+  const id = params.get('e');
+  const token = new URLSearchParams(location.hash.slice(1)).get('t');
+  if (!id || !token) return null;
+  history.replaceState(null, '', location.pathname);
+  let ev = myEvals.find(x => x.id === id);
+  if (!ev) {
+    ev = { id, token, title: '평가 ' + id, className: '', createdAt: '' };
+    myEvals.unshift(ev);
+    saveMyEvals();
+  }
+  return ev;
+}
+
+// ===================== 교사가 직접 입력 =====================
+// 이 기기의 브라우저(localStorage)에만 저장합니다.
+const KEY_M_CURRENT = 'formative-rate:current';
+const KEY_M_SAVED = 'formative-rate:saved';
+const M_DEFAULT_ITEMS = 10;
+
+function mBlank() {
+  return { id: null, title: '', className: '', students: '', threshold: DEFAULT_THRESHOLD,
+    items: Array.from({ length: M_DEFAULT_ITEMS }, () => ({ correct: '', note: '' })) };
+}
+function mClean(s) {
+  if (!s || !Array.isArray(s.items) || !s.items.length) return mBlank();
+  return { id: s.id ?? null, title: s.title ?? '', className: s.className ?? '', students: s.students ?? '',
+    threshold: s.threshold ?? DEFAULT_THRESHOLD,
+    items: s.items.slice(0, 50).map(it => ({ correct: it.correct ?? '', note: it.note ?? '' })) };
+}
+let m = mClean(readJSON(KEY_M_CURRENT, null));
+const mSaveCurrent = () => writeJSON(KEY_M_CURRENT, m);
+
+function mStudents(s = m) { const n = Number(s.students); return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0; }
+function mRate(item, s = m) {
+  const n = mStudents(s);
+  if (!n || item.correct === '' || item.correct === null) return null;
+  const c = Number(item.correct);
+  if (!Number.isFinite(c) || c < 0) return null;
+  if (c > n) return 'over';
+  return Math.round((c / n) * 100);
+}
+function mSummary(s) {
+  const rates = s.items.map(it => mRate(it, s));
+  const valid = rates.filter(r => typeof r === 'number');
+  const t = clampThreshold(s.threshold);
+  return {
+    avg: valid.length ? Math.round(valid.reduce((a, b) => a + b, 0) / valid.length) : null,
+    low: rates.map((r, i) => (typeof r === 'number' && r < t ? i + 1 : null)).filter(Boolean),
+    entered: valid.length, total: s.items.length
+  };
+}
+
+function mBuildRows() {
+  const box = $('m-rows');
+  box.innerHTML = '';
+  m.items.forEach((item, i) => {
+    const n = i + 1;
+    const row = document.createElement('div');
+    row.className = 'm-cols row';
+    row.innerHTML = `
+      <div class="num">${PEN}<span>${n}</span></div>
+      <div class="stepper">
+        <button type="button" data-step="-1" aria-label="${n}번 맞힌 학생 수 줄이기">−</button>
+        <input type="number" inputmode="numeric" min="0" aria-label="${n}번 맞힌 학생 수">
+        <button type="button" data-step="1" aria-label="${n}번 맞힌 학생 수 늘리기">+</button>
+      </div>
+      <div class="bar" aria-hidden="true"><div class="fill"></div><div class="line"></div></div>
+      <div class="rate">–</div>
+      <input class="note" type="text" placeholder="문항 내용 (선택)" aria-label="${n}번 문항 내용">`;
+    const countInput = row.querySelector('.stepper input');
+    const noteInput = row.querySelector('.note');
+    countInput.value = item.correct;
+    noteInput.value = item.note;
+    countInput.addEventListener('input', () => {
+      item.correct = countInput.value === '' ? '' : Math.max(0, Math.floor(Number(countInput.value)));
+      mUpdateRow(i); mUpdateSummary(); mSaveCurrent();
+    });
+    row.querySelectorAll('[data-step]').forEach(btn => btn.addEventListener('click', () => {
+      const max = mStudents() || 99;
+      const cur = item.correct === '' ? 0 : Number(item.correct);
+      item.correct = Math.min(max, Math.max(0, cur + Number(btn.dataset.step)));
+      countInput.value = item.correct;
+      mUpdateRow(i); mUpdateSummary(); mSaveCurrent();
+    }));
+    noteInput.addEventListener('input', () => { item.note = noteInput.value; mSaveCurrent(); });
+    box.appendChild(row);
+  });
+  m.items.forEach((_, i) => mUpdateRow(i));
+}
+function mUpdateRow(i) {
+  const row = $('m-rows').children[i];
+  if (!row) return;
+  const r = mRate(m.items[i]);
+  const t = clampThreshold(m.threshold);
+  const fill = row.querySelector('.fill');
+  const rateEl = row.querySelector('.rate');
+  row.querySelector('.line').style.left = t + '%';
+  let warn = row.querySelector('.warn');
+  if (r === 'over') {
+    fill.style.width = '0%'; rateEl.textContent = '–'; row.classList.remove('low');
+    if (!warn) { warn = document.createElement('div'); warn.className = 'warn'; row.appendChild(warn); }
+    warn.textContent = `응시 인원(${mStudents()}명)보다 많이 입력했습니다.`;
+    return;
+  }
+  if (warn) warn.remove();
+  fill.style.width = (r || 0) + '%';
+  rateEl.textContent = r === null ? '–' : r + '%';
+  row.classList.toggle('low', r !== null && r < t);
+}
+function mUpdateSummary() {
+  const box = $('m-summary');
+  if (!mStudents()) { box.innerHTML = '<span class="sub">응시 인원을 입력하면 정답률이 계산됩니다.</span>'; return; }
+  const { avg, low, entered, total } = mSummary(m);
+  if (!entered) { box.innerHTML = '<span class="sub">문항별로 맞힌 학생 수를 입력하세요.</span>'; return; }
+  box.innerHTML = `
+    <span class="avg">평균 정답률 ${avg}%</span>
+    <span class="reteach">다시 가르칠 문항: ${low.length ? '<strong>' + low.map(x => x + '번').join(', ') + '</strong>' : '없음'}</span>
+    <span class="sub">입력한 문항 ${entered}/${total}</span>`;
+}
+function mFillMeta() {
+  $('m-title').value = m.title; $('m-class').value = m.className; $('m-students').value = m.students;
+  $('m-items').value = m.items.length; $('m-threshold').value = m.threshold;
+}
+function mRenderAll() { mFillMeta(); mBuildRows(); mUpdateSummary(); mRenderSaved(); }
+
+$('m-title').addEventListener('input', e => { m.title = e.target.value; mSaveCurrent(); });
+$('m-class').addEventListener('input', e => { m.className = e.target.value; mSaveCurrent(); });
+$('m-students').addEventListener('input', e => { m.students = e.target.value; m.items.forEach((_, i) => mUpdateRow(i)); mUpdateSummary(); mSaveCurrent(); });
+$('m-threshold').addEventListener('input', e => { m.threshold = e.target.value === '' ? DEFAULT_THRESHOLD : Number(e.target.value); m.items.forEach((_, i) => mUpdateRow(i)); mUpdateSummary(); mSaveCurrent(); });
+$('m-items').addEventListener('change', e => {
+  let n = Math.floor(Number(e.target.value));
+  if (!Number.isFinite(n) || n < 1) n = 1;
+  if (n > 50) n = 50;
+  e.target.value = n;
+  while (m.items.length < n) m.items.push({ correct: '', note: '' });
+  m.items = m.items.slice(0, n);
+  mBuildRows(); mUpdateSummary(); mSaveCurrent();
+});
+
+$('m-save').addEventListener('click', () => {
+  if (!m.title.trim()) { setStatus($('m-status'), '평가 이름을 입력해야 저장할 수 있습니다.', true); $('m-title').focus(); return; }
+  const list = readJSON(KEY_M_SAVED, []);
+  if (!m.id) m.id = String(Date.now());
+  const record = { ...JSON.parse(JSON.stringify(m)), savedAt: new Date().toISOString() };
+  const idx = list.findIndex(x => x.id === m.id);
+  if (idx >= 0) list[idx] = record; else list.unshift(record);
+  if (writeJSON(KEY_M_SAVED, list)) { mSaveCurrent(); mRenderSaved(); setStatus($('m-status'), `'${m.title}'을(를) 저장했습니다.`); }
+  else setStatus($('m-status'), '저장하지 못했습니다. 브라우저의 저장 공간 설정을 확인하세요.', true);
+});
+$('m-new').addEventListener('click', () => {
+  if (!confirm('지금 화면을 비우고 새 평가를 시작할까요? 저장하지 않은 내용은 사라집니다.')) return;
+  m = mBlank(); mSaveCurrent(); mRenderAll(); setStatus($('m-status'), '새 평가를 시작했습니다.'); $('m-title').focus();
+});
+$('m-print').addEventListener('click', () => window.print());
+
+function mRenderSaved() {
+  const box = $('m-saved-list');
+  const list = readJSON(KEY_M_SAVED, []);
+  if (!list.length) { box.innerHTML = '<p class="empty">아직 저장한 평가가 없습니다. 위에서 입력하고 [이 평가 저장]을 누르세요.</p>'; return; }
+  const ul = document.createElement('ul');
+  ul.className = 'list';
+  list.forEach(rec => {
+    const { avg } = mSummary(mClean(rec));
+    const li = document.createElement('li');
+    const info = document.createElement('div'); info.className = 'info';
+    const strong = document.createElement('strong'); strong.textContent = rec.title;
+    const meta = document.createElement('span');
+    const date = rec.savedAt ? new Date(rec.savedAt).toLocaleDateString('ko-KR') : '';
+    meta.textContent = [rec.className, date, avg !== null ? `평균 ${avg}%` : ''].filter(Boolean).join(', ');
+    info.append(strong, meta);
+    const btns = document.createElement('div'); btns.className = 'btns';
+    const open = document.createElement('button'); open.type = 'button'; open.className = 'btn small'; open.textContent = '불러오기';
+    open.addEventListener('click', () => { m = mClean(JSON.parse(JSON.stringify(rec))); mSaveCurrent(); mRenderAll(); setStatus($('m-status'), `'${rec.title}'을(를) 불러왔습니다.`); window.scrollTo({ top: 0, behavior: 'smooth' }); });
+    const del = document.createElement('button'); del.type = 'button'; del.className = 'btn small danger'; del.textContent = '삭제';
+    del.addEventListener('click', () => {
+      if (!confirm(`'${rec.title}'을(를) 삭제할까요?`)) return;
+      writeJSON(KEY_M_SAVED, readJSON(KEY_M_SAVED, []).filter(x => x.id !== rec.id));
+      if (m.id === rec.id) { m.id = null; mSaveCurrent(); }
+      mRenderSaved(); setStatus($('m-status'), `'${rec.title}'을(를) 삭제했습니다.`);
+    });
+    btns.append(open, del);
+    li.append(info, btns);
+    ul.appendChild(li);
+  });
+  box.innerHTML = ''; box.appendChild(ul);
+}
+
+// ---- 파일로 옮기기 (JSON) ----
+// 파일 모양: { app, kind, version, exportedAt, records: [ 저장한 평가 ... ] }
+// records의 각 항목은 이 기기에 저장되는 모양(mClean)과 같습니다.
+const FILE_APP = 'formative-omr';
+const FILE_KIND = 'manual-records';
+
+$('m-export').addEventListener('click', () => {
+  const records = readJSON(KEY_M_SAVED, []);
+  if (!records.length) {
+    setStatus($('m-file-status'), '내보낼 평가가 없습니다. 먼저 [이 평가 저장]을 누르세요.', true);
+    return;
+  }
+  const data = { app: FILE_APP, kind: FILE_KIND, version: 1, exportedAt: new Date().toISOString(), records };
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  const today = new Date();
+  const ymd = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  a.href = url;
+  a.download = `형성평가-기록-${ymd}.json`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  setStatus($('m-file-status'), `평가 ${records.length}개를 파일로 내보냈습니다. 다운로드 폴더를 확인하세요.`);
+});
+
+$('m-import').addEventListener('click', () => $('m-import-file').click());
+$('m-import-file').addEventListener('change', async e => {
+  const file = e.target.files && e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  let data;
+  try {
+    data = JSON.parse(await file.text());
+  } catch (err) {
+    setStatus($('m-file-status'), '파일을 읽을 수 없습니다. 이 앱에서 내보낸 .json 파일인지 확인하세요.', true);
+    return;
+  }
+  if (!data || data.app !== FILE_APP || data.kind !== FILE_KIND || !Array.isArray(data.records)) {
+    setStatus($('m-file-status'), '이 앱에서 내보낸 평가 파일이 아닙니다.', true);
+    return;
+  }
+  const list = readJSON(KEY_M_SAVED, []);
+  let added = 0, updated = 0, kept = 0, same = 0;
+  data.records.forEach(raw => {
+    if (!raw || typeof raw !== 'object' || !raw.title) return;
+    const rec = { ...mClean(raw), id: String(raw.id || Date.now() + Math.random()), savedAt: raw.savedAt || new Date().toISOString() };
+    const idx = list.findIndex(x => x.id === rec.id);
+    if (idx < 0) { list.push(rec); added++; }
+    else {
+      const incoming = new Date(rec.savedAt).getTime();
+      const existing = new Date(list[idx].savedAt || 0).getTime();
+      if (incoming > existing) { list[idx] = rec; updated++; }
+      else if (incoming === existing) same++;
+      else kept++;
+    }
+  });
+  list.sort((a, b) => new Date(b.savedAt || 0) - new Date(a.savedAt || 0));
+  if (!writeJSON(KEY_M_SAVED, list)) {
+    setStatus($('m-file-status'), '저장하지 못했습니다. 브라우저의 저장 공간 설정을 확인하세요.', true);
+    return;
+  }
+  mRenderSaved();
+  const parts = [`새로 ${added}개`];
+  if (updated) parts.push(`최신으로 바꾼 것 ${updated}개`);
+  if (same) parts.push(`이미 있는 것 ${same}개`);
+  if (kept) parts.push(`이 기기 쪽이 더 최근이라 그대로 둔 것 ${kept}개`);
+  setStatus($('m-file-status'), `파일을 불러왔습니다: ${parts.join(', ')}.`);
+});
+
+// ===================== 시작 =====================
+mRenderAll();
+(async () => {
+  serverMode = await detectMode();
+  applyMode();
+  if (serverMode === 'db') {
+    renderMyEvals();
+    showStudentView('list');
+    const imported = importTeacherLink();
+    selectTab('student');
+    if (imported) openResult(imported);
+  } else {
+    selectTab('manual');
+  }
+})();
+</script>
+</body>
+</html>
